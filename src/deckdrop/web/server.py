@@ -381,7 +381,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True, **inbox_clear()})
             elif path == "/api/clear":
                 with LOCK:
-                    for k in [k for k, j in JOBS.items() if j.status in ("done", "error", "cancelled")]:
+                    for k in [k for k, j in JOBS.items()
+                              if j.status in ("done", "error", "cancelled", "update_ready")]:
                         del JOBS[k]
                 self.send_json({"ok": True})
             elif path == "/api/job/password":

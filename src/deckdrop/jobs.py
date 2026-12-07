@@ -18,6 +18,7 @@ class Job:
         self.label = label
         self.status = "queued"      # queued resolving downloading uploading extracting needs_password done error
         #                             update_ready (a new version unpacked aside, waiting on the game page)
+        #                             waiting_parts (the first part of a split archive, until the others are in)
         self.done = 0
         self.total = 0
         self.file = None
@@ -26,6 +27,7 @@ class Job:
         self.cancel = False
         self.work = None            # file or folder being written now, spared by the inbox cleanup
         self.update = None          # {game, exe, title}: a new version of that game, not a new game
+        self.note = None            # what became of it, when "done" alone would not say (an installer, ...)
         self.root = Path(root) if root else default_root()
         self.started = time.time()
 
@@ -39,12 +41,13 @@ class Job:
             "disk": disk_label_for(self.root),
             "update": (self.update or {}).get("title"),
             "update_game": (self.update or {}).get("game"),
+            "note": self.note,
         }
 
 
 JOBS = {}
 LOCK = threading.Lock()
-ACTIVE = ("queued", "resolving", "downloading", "uploading", "extracting")
+ACTIVE = ("queued", "resolving", "downloading", "uploading", "waiting_parts", "extracting")
 CANCELLABLE = ("queued", "resolving", "downloading")
 
 

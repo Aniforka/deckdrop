@@ -30,8 +30,8 @@ ARCHIVE_EXTS = (".zip", ".7z", ".rar", ".tar", ".tgz", ".txz", ".tbz2",
                 ".tar.gz", ".tar.xz", ".tar.bz2")
 # executables that are almost never the game itself
 SKIP_EXE = re.compile(r"unins|vc_?redist|dxsetup|dxwebsetup|crashhandler|"
-                      r"^python|notification_helper|^setup_?vc|^unitycrash", re.I)
-LINUX_EXTS = (".sh", ".x86_64", ".x86")
+                      r"^python|notification_helper|^setup_?vc|^unitycrash|crashreportclient", re.I)
+LINUX_EXTS = (".sh", ".x86_64", ".x86", ".appimage")
 CHUNK = 1 << 20
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp"}

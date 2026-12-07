@@ -116,6 +116,11 @@ class WS:
             pass
 
 
+# The page where SteamClient lives. Steam client updates have renamed it; the other names are the
+# ones Decky Loader looks for too.
+SHARED_TITLES = ("SharedJSContext", "Steam Shared Context presented by Valve™", "Steam", "SP")
+
+
 class SteamCDP:
     """Drive the running Steam client through its CEF remote-debugging port.
 
@@ -154,9 +159,10 @@ class SteamCDP:
             try:
                 with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/json", timeout=1.5) as r:
                     targets = json.load(r)
-                for t in targets:
-                    if t.get("title") == "SharedJSContext" and t.get("webSocketDebuggerUrl"):
-                        url = t["webSocketDebuggerUrl"]
+                for title in SHARED_TITLES:
+                    url = next((t["webSocketDebuggerUrl"] for t in targets
+                                if t.get("title") == title and t.get("webSocketDebuggerUrl")), None)
+                    if url:
                         break
                 if url is None:
                     for t in targets:

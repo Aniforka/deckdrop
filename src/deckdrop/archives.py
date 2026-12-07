@@ -5,10 +5,12 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 import zipfile
 from pathlib import Path
 
-from .config import AUTO_EXTRACT, CHUNK, KEEP_ARCHIVE, log
+from .config import AUTO_EXTRACT, CHUNK, KEEP_ARCHIVE, LINUX_EXTS, log
+from .detect import LAUNCH_EXTS
 from .i18n import carry, tr
 from .jobs import ACTIVE, JOBS, LOCK, fail, new_job
 from .paths import archive_stem, archive_volume, unique_dir
@@ -75,9 +77,50 @@ def run_tool(cmd):
         raise RuntimeError(f"{Path(cmd[0]).name}: {msg[-300:]}")
 
 
+SPLIT_RE = re.compile(r"^(.*\.(?:7z|zip|rar|tar))\.(\d{3})$", re.I)
+
+
+def split_volumes(path):
+    """All parts of 'Game.7z.001' in order; a missing one in the middle is an error."""
+    m = SPLIT_RE.match(path.name)
+    base, width = m.group(1), len(m.group(2))
+    parts = []
+    for n in range(int(m.group(2)), 10 ** width):
+        p = path.with_name(f"{base}.{n:0{width}d}")
+        if not p.is_file():
+            break
+        parts.append(p)
+    later = [p for p in path.parent.glob(f"{glob_escape(base)}.[0-9][0-9][0-9]") if p not in parts]
+    if later:
+        missing = f"{base}.{int(m.group(2)) + len(parts):0{width}d}"
+        raise RuntimeError(tr("arch.missing_part", name=missing))
+    return parts
+
+
+def glob_escape(s):
+    return re.sub(r"([*?\[])", r"[\1]", s)
+
+
+def extract_split(path, target, password=None):
+    """'Game.7z.001', '.002', ... are one archive cut in pieces. bsdtar (all a stock SteamOS has)
+    cannot read them as they are, so they are joined into one file next to them first."""
+    parts = split_volumes(path)
+    joined = path.with_name(".join-" + SPLIT_RE.match(path.name).group(1))
+    try:
+        with open(joined, "wb") as dst:
+            for p in parts:
+                with open(p, "rb") as src:
+                    shutil.copyfileobj(src, dst, CHUNK)
+        extract(joined, target, password)
+    finally:
+        joined.unlink(missing_ok=True)
+
+
 def extract(path, target, password=None):
     target.mkdir(parents=True, exist_ok=True)
     low = path.name.lower()
+    if SPLIT_RE.match(path.name) and not shutil.which("7z"):
+        return extract_split(path, target, password)
     if low.endswith(".zip"):
         if zip_encrypted(path) and not password:
             raise NeedsPassword(tr("arch.encrypted"))
@@ -123,6 +166,105 @@ def flatten(d):
             break
 
 
+# what a file starts with, for files whose name says nothing ("download", "get.php?id=1", "Game.bin")
+MAGIC = ((b"PK\x03\x04", ".zip"), (b"Rar!\x1a\x07", ".rar"), (b"7z\xbc\xaf\x27\x1c", ".7z"),
+         (b"\x1f\x8b", ".tar.gz"), (b"\xfd7zXZ\x00", ".tar.xz"), (b"BZh", ".tar.bz2"))
+INSTALLER_NAME = re.compile(r"(^|[^a-z])(setup|install|installer|instal)([^a-z]|$)", re.I)
+INSTALLER_MARKS = (b"Inno Setup", b"Nullsoft", b"NullsoftInst", b"InstallShield", b"WiseMain")
+
+
+def sniff_archive(path):
+    """The archive extension a file's first bytes say it has, or None."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(8)
+            f.seek(257)
+            tar = f.read(5)
+    except OSError:
+        return None
+    for sig, ext in MAGIC:
+        if head.startswith(sig):
+            return ext
+    return ".tar" if tar == b"ustar" else None
+
+
+def is_installer(path):
+    """setup.exe and the like: Inno Setup, NSIS, InstallShield or an installer's name."""
+    if INSTALLER_NAME.search(Path(path).stem):
+        return True
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4 << 20)
+    except OSError:
+        return False
+    return any(m in head for m in INSTALLER_MARKS)
+
+
+def _loose_file(job, path):
+    """A download that is not an archive. Returns the path to unpack, or None when it is settled.
+
+    An archive with a name that hides it is renamed and unpacked as usual. A game in one file
+    (an .exe or a Linux binary) gets its own game folder, so it shows on the Games tab and can be
+    added to Steam. An installer, or anything else, stays in _inbox, and the task says why.
+    """
+    ext = sniff_archive(path)
+    if ext:
+        stem = archive_stem(path.name) if archive_volume(path.name) else path.name
+        dest = path.with_name(stem + ext)
+        i = 2
+        while dest.exists():
+            dest = path.with_name(f"{stem} ({i}){ext}")
+            i += 1
+        path.rename(dest)
+        job.file = str(dest)
+        log(f"job {job.id}: {path.name} is a {ext} archive, renamed to {dest.name}")
+        return dest
+    if not path.name.lower().endswith(LAUNCH_EXTS):
+        job.note = tr("finish.not_game", name=path.name)
+        return None
+    if is_installer(path):
+        job.note = tr("finish.installer", name=path.name)
+        return None
+    stem = re.sub(r"\s*\(\d+\)\s*$", "", Path(path.name).stem).strip() or Path(path.name).stem
+    target = unique_dir(job.root, stem)
+    target.mkdir(parents=True)
+    dest = target / re.sub(r"\s*\(\d+\)(?=\.[^.]+$)", "", path.name)
+    shutil.move(str(path), str(dest))
+    if dest.name.lower().endswith(LINUX_EXTS):
+        dest.chmod(dest.stat().st_mode | 0o111)
+    job.file = None
+    job.game_dir = str(target)
+    job.note = tr("finish.single_file", name=dest.name)
+    log(f"job {job.id}: single-file game {dest.name} -> {target}")
+    return None
+
+
+def _volume_busy(path):
+    """Another part of the same split archive is still being downloaded or uploaded."""
+    stem = archive_stem(path.name)
+    with LOCK:
+        jobs = [j for j in JOBS.values() if j.status in ACTIVE]
+    for j in jobs:
+        for p in (j.work, j.file):
+            if not p:
+                continue
+            p = Path(p)
+            name = p.name[:-5] if p.name.endswith(".part") else p.name
+            if p.parent == path.parent and name != path.name and archive_volume(name) \
+                    and archive_stem(name) == stem and j.status != "waiting_parts":
+                return True
+    return False
+
+
+def _primary_of(path):
+    """The first part of the split archive a later part belongs to, if it is here."""
+    stem = archive_stem(path.name)
+    for p in path.parent.iterdir():
+        if p.is_file() and archive_volume(p.name) == "primary" and archive_stem(p.name) == stem:
+            return p
+    return None
+
+
 def try_extract(path, target, password):
     """Extract into a fresh dir; on failure remove the partial dir and re-raise."""
     try:
@@ -134,16 +276,40 @@ def try_extract(path, target, password):
 
 def finish(job, path, password=None):
     """Post-download: unpack archives (with remembered passwords), locate game dir."""
-    if job.update:
-        from .gameupdate import stage_update      # imported here: it builds on this module
-        return stage_update(job, path, password)
     try:
-        if not (AUTO_EXTRACT and archive_volume(path.name) == "primary"):
+        if archive_volume(path.name) is None:
+            if job.update:                           # a new version: only a hidden archive is renamed
+                ext = sniff_archive(path)
+                if ext:
+                    path = _loose_file(job, path)
+            else:
+                path = _loose_file(job, path)
+                if path is None:
+                    job.status = "done"
+                    log(f"job {job.id} done: {job.game_dir or job.file}")
+                    return
+        if job.update:
+            from .gameupdate import stage_update      # imported here: it builds on this module
+            return stage_update(job, path, password)
+        vol = archive_volume(path.name)
+        if vol == "secondary":
+            job.status = "done"
+            log(f"job {job.id} done: {job.file}")
+            try:
+                _last_part_arrived(path)
+            except Exception as e:  # noqa: BLE001  this part itself is fine
+                log(f"after {path.name}: {e}")
+            return
+        if not (AUTO_EXTRACT and vol == "primary"):
             job.status = "done"
             log(f"job {job.id} done: {job.file}")
             return
-        job.status = "extracting"
         job.file = str(path)
+        waited = time.time()
+        while _volume_busy(path) and time.time() - waited < 12 * 3600:
+            job.status = "waiting_parts"           # unpacking now would fail on a missing part
+            time.sleep(2)
+        job.status = "extracting"
         stem = archive_stem(path.name)
         stem = re.sub(r"\s*\(\d+\)\s*$", "", stem).strip() or stem   # 'Game (1).zip' from a PC re-download
         target = unique_dir(job.root, stem)
@@ -169,6 +335,26 @@ def finish(job, path, password=None):
         log(f"job {job.id} done: {job.game_dir}")
     except Exception as e:  # noqa: BLE001
         fail(job, tr("arch.extract_failed", error=e))
+
+
+def _last_part_arrived(part):
+    """A later part of a split archive is here. When it was the last one missing, unpack the
+    archive: its first part may have arrived earlier and failed, or was never tried."""
+    primary = _primary_of(part)
+    if not primary or _volume_busy(primary):
+        return
+    with LOCK:
+        jobs = list(JOBS.values())
+    for j in jobs:                               # its own task is waiting, unpacking or asking a password
+        if j.file and Path(j.file) == primary and j.status in ACTIVE + ("needs_password",):
+            return
+    if (part.parent.parent / archive_stem(primary.name)).exists():
+        return                                   # unpacked already
+    if AUTO_EXTRACT:
+        log(f"{part.name} completes {primary.name}: unpacking")
+        job = new_job("extract", primary.name, part.parent.parent)
+        job.file = str(primary)
+        threading.Thread(target=carry(finish), args=(job, primary), daemon=True).start()
 
 
 def job_password(job_id, password, remember=False):

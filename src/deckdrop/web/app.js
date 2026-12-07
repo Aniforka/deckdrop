@@ -71,7 +71,8 @@ $('#stopAll').onclick=async()=>{const n=lastJobs.filter(j=>j.kind==='download'&&
  const j=await api('/api/cancel_all',{});if(j.ok)toast(j.stopped?t('stop.done',{n:j.stopped}):t('stop.nothing'),'ok');};
 $('#toggleHidden').onclick=()=>{showHidden=!showHidden;render(lastState);};
 $('#disk').onchange=()=>api('/api/settings',{default_disk:$('#disk').value});
-function upload(f){const x=new XMLHttpRequest();x.open('PUT','/api/upload/'+encodeURIComponent(f.name)+(diskSel()?'?disk='+encodeURIComponent(diskSel()):''));x.onerror=()=>toast(t('err.upload_named',{name:f.name}),'err');x.onload=refresh;x.send(f);setTimeout(refresh,300);}
+function upload(f){const x=new XMLHttpRequest();x.open('PUT','/api/upload/'+encodeURIComponent(f.name)+(diskSel()?'?disk='+encodeURIComponent(diskSel()):''));x.onerror=()=>toast(t('err.upload_named',{name:f.name}),'err');
+ x.onload=()=>{if(x.status!==200){let r={};try{r=JSON.parse(x.responseText);}catch(e){}toast(r.error||t('err.upload_named',{name:f.name}),'err');}refresh();};x.send(f);setTimeout(refresh,300);}
 $('#file').onchange=e=>{[...e.target.files].forEach(upload);e.target.value='';};
 const d=$('#drop');
 ['dragenter','dragover'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add('over');}));
@@ -128,8 +129,8 @@ function renderList(s){lastJobs=s.jobs||[];
 function jobItem(j){const act=j.status==='downloading'||j.status==='uploading';const pct=j.total?Math.round(j.done*100/j.total):0;
   let st=L['status.'+j.status]?t('status.'+j.status):j.status;if(act)st+=' · '+fmt(j.done)+(j.total?' / '+fmt(j.total)+' · '+pct+'%':'')+(j.speed?' · '+t('unit.per_sec',{size:fmt(j.speed)}):'');
   const cls=j.status==='error'?'err':j.status==='done'||j.status==='update_ready'?'ok':j.status==='cancelled'?'':'busy';const can=j.kind==='download'&&CANCELLABLE.includes(j.status);
-  return `<div class="item"><div class="top"><b>${esc(j.label)}</b><span class="acts">${j.update?`<span class="pill acc">${t('jobs.update_of',{name:esc(j.update)})}</span>`:''}<span class="pill k">${esc(j.disk||'')}</span>${can?`<button class="ghost sm" data-cancel="${j.id}">${t('jobs.cancel')}</button>`:''}${j.status==='update_ready'&&view.kind!=='game'?`<button class="sm" data-opengame="${esc(j.game_dir)}">${t('jobs.open_game')}</button>`:''}</span></div>`
-   +(act?`<div class="bar"><i style="width:${pct}%"></i></div>`:'')+`<div class="st ${cls}">${esc(st)}${j.error?' — '+esc(j.error):''}</div>`
+  return `<div class="item"><div class="top"><b>${esc(j.label)}</b><span class="acts">${j.update?`<span class="pill acc">${t('jobs.update_of',{name:esc(j.update)})}</span>`:''}<span class="pill k">${esc(j.disk||'')}</span>${can?`<button class="ghost sm" data-cancel="${j.id}">${t('jobs.cancel')}</button>`:''}${(j.status==='update_ready'||j.status==='done')&&j.game_dir&&view.kind!=='game'?`<button class="sm" data-opengame="${esc(j.game_dir)}">${t('jobs.open_game')}</button>`:''}</span></div>`
+   +(act?`<div class="bar"><i style="width:${pct}%"></i></div>`:'')+`<div class="st ${cls}">${esc(st)}${j.error?' — '+esc(j.error):''}</div>`+(j.note?`<div class="hint">${esc(j.note)}</div>`:'')
    +(j.status==='needs_password'?`<div class="row wrap" style="margin-top:8px"><input type="password" placeholder="${t('jobs.archive_password')}" style="flex:1;min-width:140px;padding:8px 12px;font-size:.95em"><label class="small muted" style="display:flex;align-items:center;gap:6px"><input type="checkbox" checked>${t('jobs.remember')}</label><button class="sm" data-pwgo="${j.id}">${t('jobs.unpack')}</button></div>`:'')
    +(j.game_dir?`<div class="path">→ ${esc(j.game_dir)}</div>`:j.status==='done'&&j.file?`<div class="path">→ ${esc(j.file)}</div>`:'')+'</div>';}
 function renderGame(s){const g=(s.games||[]).find(x=>x.path===view.path);
@@ -397,7 +398,8 @@ function fillSettings(){const s=lastState;if(!s)return;const st=s.settings||{},c
  $('#sProxyView').textContent=st.proxy_masked||t('proxy.not_set');$('#sProxyDl').checked=!!st.proxy_downloads;$('#sMega').checked=!!st.mega_verify;
  $('#sInfo').innerHTML=`DeckDrop v${esc(s.version)} · ${s.ffmpeg?t('ffmpeg.found'):t('ffmpeg.missing')}<br>${(s.urls||[]).map(esc).join(' · ')}<br>`+(s.disks||[]).map(d=>`${esc(d.label)}: ${t('disk.free_of',{free:fmt(d.free),total:fmt(d.total)})} · <code>${esc(d.root)}</code>`).join('<br>')+(s.pending?'<br>'+t('info.pending_n',{n:s.pending}):'');fillLang();}
 document.querySelectorAll('#pgSettings [data-set]').forEach(el=>el.addEventListener('change',async()=>{const k=el.dataset.set;let v=el.type==='checkbox'?el.checked:el.value;if(el.dataset.invert)v=!v;
- if(k==='archive_passwords')v=v.split(',').map(x=>x.trim()).filter(Boolean);const j=await api('/api/settings',{[k]:v});if(j.ok){toast(t('toast.saved'),'ok');lastState.settings=j.settings;lastState.cdp=j.cdp;fillSettings();}}));
+ if(k==='archive_passwords')v=v.split(',').map(x=>x.trim()).filter(Boolean);
+ const j=await api('/api/settings',{[k]:v});if(j.ok){toast(t('toast.saved'),'ok');lastState.settings=j.settings;lastState.cdp=j.cdp;fillSettings();}}));
 $('#sProxyEdit').onclick=async()=>{const p=await ask({title:t('proxy.title'),text:t('proxy.pin_text'),fields:[{label:'PIN',type:'password',numeric:true}],ok:t('proxy.show')});if(!p)return;
  const rv=await api('/api/settings/reveal',{pin:p[0]});if(!rv.ok)return;
  const r=await ask({title:t('set.net.proxy'),text:t('proxy.edit_text'),fields:[{label:t('proxy.address'),value:rv.proxy||'',placeholder:'socks5://192.168.1.10:10808'}],ok:t('btn.save')});if(!r)return;

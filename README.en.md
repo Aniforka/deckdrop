@@ -307,7 +307,14 @@ artwork, select a [controller layout](#controller-layouts) or remove the shortcu
   it. Next to the title you pick the disk (internal or microSD) with its free space; the
   choice is remembered.
 - Archives (zip, 7z, rar, tar.\*) are unpacked into `<disk>/Games/<archive name>`; a `(1)`
-  tail from a repeated download on a PC is dropped from the folder name.
+  tail from a repeated download on a PC is dropped from the folder name. A file whose name hides
+  that it is an archive (a link like `.../download?id=1`) is recognised by its contents.
+- Split archives (`Game.part1.rar`, `Game.7z.001`, ...): download every part; the first one
+  waits for the others and is unpacked once they are all in, whatever order they arrive in.
+  `.001` parts are joined first, since stock SteamOS has no 7z.
+- A game in one file (`Game.exe`, `game.x86_64`, an AppImage) gets its own folder, so it shows
+  in the list and can be added to Steam. An installer (`setup.exe`, Inno Setup, NSIS) cannot be
+  run from here: it stays in `_inbox`, and the task says so; so does any other file.
 - An encrypted archive stops with "password needed" and a password field right in the task.
   "Remember" adds the password to a list that is tried automatically from then on.
 - Every download can be cancelled, "stop all" clears the whole queue, and partial files are

@@ -6,6 +6,52 @@ takes its description from its section, so a version cannot be released without 
 У каждой версии здесь свой раздел, на английском и на русском. Описание релиза на GitHub
 берётся из этого раздела, поэтому без него версия не выйдет.
 
+## 0.6.1 — 2026-12-07
+
+### English
+
+**Fixed**
+- **A game in one file never showed up in the list.** A downloaded `.exe` (or a Linux binary,
+  or an AppImage) stayed in `_inbox`, so there was nothing to add to Steam. Now it gets its own
+  game folder. An installer stays in `_inbox`, and the task says it is one; so does any file
+  that is not a game.
+- An archive behind a link without a file name (`.../download?id=1`) was not unpacked: it is
+  now recognised by its contents.
+- Executables named in capitals (`GAME.EXE`, common in older games) or deeper than one folder
+  (Unreal: `Game/Binaries/Win64/...`) were not found, so the game had no "add to Steam".
+- Split archives: `.7z.001` / `.zip.001` parts failed on a stock SteamOS (it has no 7z); they
+  are joined first. The first part of any split archive no longer fails when the others are
+  still downloading: it waits, and the last part to arrive unpacks it.
+- Steam control after Steam client updates: the page DeckDrop talks to is found under its new
+  names too.
+- A cover set made before Steam had written the new shortcut recorded a guessed app id, so later
+  renames and Proton changes could go to the wrong app. The guess is never recorded; covers are
+  made again once the shortcut is there.
+- "Clear" left finished game updates in the task list; uploading a file from the main page
+  showed nothing when the Deck refused it.
+
+### Русский
+
+**Исправлено**
+- **Игра одним файлом не появлялась в списке.** Скачанный `.exe` (а также Linux-файл
+  или AppImage) оставался в `_inbox`, и добавлять в Steam было нечего. Теперь для него
+  создаётся своя папка игры. Установщик остаётся в `_inbox`, и в задании написано, что это
+  установщик; так же и с любым файлом, который не игра.
+- Архив по ссылке без имени файла (`.../download?id=1`) не распаковывался: теперь он узнаётся
+  по содержимому.
+- Не находились exe с именем заглавными буквами (`GAME.EXE`, частое у старых игр) или глубже
+  одной папки (Unreal: `Game/Binaries/Win64/...`), и у игры не было кнопки «добавить в Steam».
+- Архивы из частей: `.7z.001` / `.zip.001` не распаковывались на штатной SteamOS (там нет 7z);
+  теперь части сначала склеиваются. Первая часть любого составного архива больше не падает,
+  пока остальные ещё качаются: она ждёт, а последняя пришедшая часть запускает распаковку.
+- Управление Steam после обновлений клиента Steam: страница, с которой работает DeckDrop,
+  находится и под новыми именами.
+- Обложки, сделанные до того, как Steam записал новый ярлык, сохраняли угаданный AppID, и потом
+  переименование и смена Proton могли уйти не той игре. Догадка больше не сохраняется; обложки
+  делаются заново, когда ярлык появится.
+- «Очистить» не убирало из списка готовые обновления игр; загрузка файла с главной страницы
+  молчала, если дек её отклонил.
+
 ## 0.6.0 — 2026-10-07
 
 ### English
