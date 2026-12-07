@@ -16,7 +16,7 @@ from ..net import net_open, net_reason, proxy_url, with_retries
 from ..state import STATE, added_rec, update_added
 from ..steam.cdp import CDP
 from ..steam.library import pick_userdata, shortcut_appid, shortcuts_index, userdata_dirs
-from ..steam.shortcuts import resolve_appid
+from ..steam.shortcuts import queue_pending, resolve_appid
 
 
 # SteamClient.Apps.SetCustomArtworkForApp knows four artwork slots only. There is no type for the
@@ -338,7 +338,10 @@ def ensure_art(exe, force=False, wait_for_shortcut=False, source="auto", vn_id=N
     appid = resolve_appid(p, wait=20 if wait_for_shortcut else 0)
     sc = shortcuts_index().get(str(p))
     ud = Path(sc["userdata"]) if sc else None
-    if not appid:
+    guessed = not appid
+    if guessed:
+        # Only old Steam derived a shortcut's id from exe + name; this guess may name another app,
+        # so it is used for the grid files alone and never recorded as the game's app id.
         appid = shortcut_appid(f'"{p}"', p.stem)
         log(f"shortcut for {p.name} not in shortcuts.vdf yet; using computed appid {appid}")
     images, info, notes = {}, {"art_source": "icon", "vndb_id": None, "vndb_title": None}, []
@@ -367,5 +370,9 @@ def ensure_art(exe, force=False, wait_for_shortcut=False, source="auto", vn_id=N
     if not images:
         raise RuntimeError(tr("covers.no_icon_anywhere"))
     how = apply_artwork(appid, ud, images)
-    update_added(str(p), art=True, appid=appid, art_error=None, art_note="; ".join(notes) or None, **info)
+    if guessed:
+        queue_pending(op="art", exe=str(p))            # again, once Steam has written the shortcut
+    else:
+        info["appid"] = appid
+    update_added(str(p), art=not guessed, art_error=None, art_note="; ".join(notes) or None, **info)
     return f"{info['art_source']} -> {', '.join(sorted(images))} ({how})" + (f"; {'; '.join(notes)}" if notes else "")

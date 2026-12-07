@@ -24,6 +24,7 @@ from ..config import CACHE_DIR, CHUNK, FFMPEG, GAMES_DIR, MIME, PORT, UPDATE_URL
 from ..detect import game_exe_path
 from ..diagnostics import benchmark, report_md, self_check
 from ..downloads import cancel_all, cancel_job, start_download, start_mega_downloads
+from ..gamemove import start_move
 from ..gameupdate import (
     apply_update, discard_update, drop_backup, new_version_job, rollback_update, update_status,
 )
@@ -355,6 +356,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/game/archive/apply":
                 self.send_json({"ok": True, **patch_apply(s("token"), bool(body.get("strip")),
                                                           body.get("backup", True) is not False)})
+            elif path == "/api/game/move":
+                self.send_json(start_move(s("path"), s("disk")).to_dict())
             elif path == "/api/game/update/link":
                 upd, root = new_version_job(s("game"), s("exe"), s("title"))
                 self.send_json(start_download(s("url"), update=upd, root=root).to_dict())
@@ -381,7 +384,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True, **inbox_clear()})
             elif path == "/api/clear":
                 with LOCK:
-                    for k in [k for k, j in JOBS.items() if j.status in ("done", "error", "cancelled")]:
+                    for k in [k for k, j in JOBS.items()
+                              if j.status in ("done", "error", "cancelled", "update_ready")]:
                         del JOBS[k]
                 self.send_json({"ok": True})
             elif path == "/api/job/password":

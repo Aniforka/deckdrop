@@ -32,6 +32,10 @@ same Wi-Fi, and from the couch you can:
   artwork**: from VNDB for visual novels, or drawn from the exe icon;
 - **drop a patch** straight into the game folder, or unpack a patch archive over the game after
   seeing exactly what it will replace;
+- **update a game** from a link or a file, seeing first what changes, keeping saves and
+  settings, with a rollback;
+- **move a game** between the internal disk and the microSD without losing its Steam shortcut,
+  Proton prefix or saves;
 - **back up saves** to a zip and restore them;
 - **share controller layouts between games**: save a game's layout and apply it to any other,
   or give every new game your layout;
@@ -94,6 +98,7 @@ That's it. DeckDrop starts by itself every time the Deck boots and keeps working
   - [Adding a game you already have](#adding-a-game-you-already-have)
   - [Game page](#game-page)
   - [Updating a game](#updating-a-game)
+  - [Moving a game to another disk](#moving-a-game-to-another-disk)
   - [Game files and patches](#game-files-and-patches)
 - [Artwork](#artwork)
 - [Saves](#saves)
@@ -307,7 +312,14 @@ artwork, select a [controller layout](#controller-layouts) or remove the shortcu
   it. Next to the title you pick the disk (internal or microSD) with its free space; the
   choice is remembered.
 - Archives (zip, 7z, rar, tar.\*) are unpacked into `<disk>/Games/<archive name>`; a `(1)`
-  tail from a repeated download on a PC is dropped from the folder name.
+  tail from a repeated download on a PC is dropped from the folder name. A file whose name hides
+  that it is an archive (a link like `.../download?id=1`) is recognised by its contents.
+- Split archives (`Game.part1.rar`, `Game.7z.001`, ...): download every part; the first one
+  waits for the others and is unpacked once they are all in, whatever order they arrive in.
+  `.001` parts are joined first, since stock SteamOS has no 7z.
+- A game in one file (`Game.exe`, `game.x86_64`, an AppImage) gets its own folder, so it shows
+  in the list and can be added to Steam. An installer (`setup.exe`, Inno Setup, NSIS) cannot be
+  run from here: it stays in `_inbox`, and the task says so; so does any other file.
 - An encrypted archive stops with "password needed" and a password field right in the task.
   "Remember" adds the password to a list that is tried automatically from then on.
 - Every download can be cancelled, "stop all" clears the whole queue, and partial files are
@@ -377,6 +389,20 @@ level (`Game-1.3-pc/…`) lands right. While the game is running, the update wai
 Every file the update replaced or cleared is moved aside, not deleted, so **the last update can
 be rolled back** with one button; saves made since then stay. "Delete the old files" frees that
 space. The copies live in `.deckdrop-updates/` next to the game folder.
+
+### Moving a game to another disk
+
+"Move to another disk" on the game page moves it between the internal disk and the microSD,
+either way. The game folder is copied to `<disk>/Games`, the same Steam shortcut is pointed at
+the copy, and only then is the old folder deleted. The shortcut keeps its app id, so the name,
+Proton, artwork, controller layout and the **Proton prefix with saves and settings** stay (the
+prefix lives in Steam's own folder and does not move). The last update's backup moves along,
+so it can still be rolled back.
+
+The copy runs as a task with progress and can be cancelled while it copies; a cancelled or
+failed move leaves the game where it was. A game that is in Steam needs Steam control on, the
+game must not be running, and there must be room for it on the other disk. Games added from
+their own folder are not moved.
 
 ### Game files and patches
 

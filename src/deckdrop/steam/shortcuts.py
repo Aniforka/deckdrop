@@ -66,10 +66,14 @@ def set_compat_for(game_dir, exe, tool):
 def drain_pending():
     with STATE_LOCK:
         ops = list(STATE.get("pending") or [])
-    if not ops or not CDP.available():
+    live = CDP.available()
+    if not ops or not (live or any(o.get("op") == "art" for o in ops)):
         return 0
     remaining, done = [], 0
     for op in ops:
+        if not live and op.get("op") != "art":       # artwork only needs shortcuts.vdf, the rest needs Steam
+            remaining.append(op)
+            continue
         try:
             appid = (op.get("appid") or resolve_appid(op["exe"])
                      or (resolve_appid(op["old"]) if op.get("old") else None))
@@ -82,6 +86,9 @@ def drain_pending():
                 CDP.set_compat(appid, op.get("tool") or "")
             elif op["op"] == "exe":                  # a game update renamed its executable
                 CDP.set_exe(appid, f'"{op["exe"]}"', f'"{Path(op["exe"]).parent}"')
+            elif op["op"] == "art":
+                from ..art.covers import art_worker   # imported here: covers builds on this module
+                art_worker(op["exe"], True, False)
             elif op["op"] == "layout":
                 apply_default(op["exe"], appid)      # records how it went; a deleted layout is skipped
             done += 1

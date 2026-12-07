@@ -71,7 +71,8 @@ $('#stopAll').onclick=async()=>{const n=lastJobs.filter(j=>j.kind==='download'&&
  const j=await api('/api/cancel_all',{});if(j.ok)toast(j.stopped?t('stop.done',{n:j.stopped}):t('stop.nothing'),'ok');};
 $('#toggleHidden').onclick=()=>{showHidden=!showHidden;render(lastState);};
 $('#disk').onchange=()=>api('/api/settings',{default_disk:$('#disk').value});
-function upload(f){const x=new XMLHttpRequest();x.open('PUT','/api/upload/'+encodeURIComponent(f.name)+(diskSel()?'?disk='+encodeURIComponent(diskSel()):''));x.onerror=()=>toast(t('err.upload_named',{name:f.name}),'err');x.onload=refresh;x.send(f);setTimeout(refresh,300);}
+function upload(f){const x=new XMLHttpRequest();x.open('PUT','/api/upload/'+encodeURIComponent(f.name)+(diskSel()?'?disk='+encodeURIComponent(diskSel()):''));x.onerror=()=>toast(t('err.upload_named',{name:f.name}),'err');
+ x.onload=()=>{if(x.status!==200){let r={};try{r=JSON.parse(x.responseText);}catch(e){}toast(r.error||t('err.upload_named',{name:f.name}),'err');}refresh();};x.send(f);setTimeout(refresh,300);}
 $('#file').onchange=e=>{[...e.target.files].forEach(upload);e.target.value='';};
 const d=$('#drop');
 ['dragenter','dragover'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();d.classList.add('over');}));
@@ -85,6 +86,7 @@ document.addEventListener('click',async e=>{const card=e.target.closest('[data-o
  const b=e.target.closest('button');if(!b)return;const ds=b.dataset;
  if(ds.cancel)api('/api/cancel',{id:+ds.cancel});
  if(ds.opengame)openGame(ds.opengame);
+ if(ds.move!==undefined)moveFlow(ds.move);
  if(ds.pwgo!==undefined){const box=b.closest('.item');const pw=box.querySelector('input[type=password]').value;const rem=box.querySelector('input[type=checkbox]').checked;if(!pw){toast(t('err.enter_password'),'err');return;}api('/api/job/password',{id:+ds.pwgo,password:pw,remember:rem});}
  if(ds.add!==undefined)addFlow(ds.game,ds.add);
  if(ds.rename!==undefined){const r=await ask({title:t('rename.title'),fields:[{label:t('common.name'),value:ds.name}],ok:t('rename.ok')});if(!r)return;const j=await api('/api/game/rename',{game:ds.game,exe:ds.rename,name:r[0]});if(j.ok)toast(j.note,'ok');}
@@ -125,23 +127,24 @@ function renderList(s){lastJobs=s.jobs||[];
  const gsig=JSON.stringify([s.games,showHidden]);
  if(gsig!==sigGames){sigGames=gsig;const nh=s.games.filter(g=>g.hidden).length;$('#toggleHidden').textContent=showHidden?t('games.hide_hidden'):t('games.show_hidden',{n:nh});$('#toggleHidden').hidden=!nh&&!showHidden;
   $('#games').innerHTML=s.games.filter(g=>showHidden||!g.hidden).map(listCard).join('')||`<div class="empty">${t('games.empty')}</div>`;}}
-function jobItem(j){const act=j.status==='downloading'||j.status==='uploading';const pct=j.total?Math.round(j.done*100/j.total):0;
+function jobItem(j){const act=j.status==='downloading'||j.status==='uploading'||j.status==='moving';const pct=j.total?Math.round(j.done*100/j.total):0;
   let st=L['status.'+j.status]?t('status.'+j.status):j.status;if(act)st+=' · '+fmt(j.done)+(j.total?' / '+fmt(j.total)+' · '+pct+'%':'')+(j.speed?' · '+t('unit.per_sec',{size:fmt(j.speed)}):'');
-  const cls=j.status==='error'?'err':j.status==='done'||j.status==='update_ready'?'ok':j.status==='cancelled'?'':'busy';const can=j.kind==='download'&&CANCELLABLE.includes(j.status);
-  return `<div class="item"><div class="top"><b>${esc(j.label)}</b><span class="acts">${j.update?`<span class="pill acc">${t('jobs.update_of',{name:esc(j.update)})}</span>`:''}<span class="pill k">${esc(j.disk||'')}</span>${can?`<button class="ghost sm" data-cancel="${j.id}">${t('jobs.cancel')}</button>`:''}${j.status==='update_ready'&&view.kind!=='game'?`<button class="sm" data-opengame="${esc(j.game_dir)}">${t('jobs.open_game')}</button>`:''}</span></div>`
-   +(act?`<div class="bar"><i style="width:${pct}%"></i></div>`:'')+`<div class="st ${cls}">${esc(st)}${j.error?' — '+esc(j.error):''}</div>`
+  const cls=j.status==='error'?'err':j.status==='done'||j.status==='update_ready'?'ok':j.status==='cancelled'?'':'busy';const can=j.kind==='download'&&CANCELLABLE.includes(j.status)||j.kind==='move'&&j.status==='moving';
+  return `<div class="item"><div class="top"><b>${esc(j.label)}</b><span class="acts">${j.update?`<span class="pill acc">${t('jobs.update_of',{name:esc(j.update)})}</span>`:''}<span class="pill k">${esc(j.disk||'')}</span>${can?`<button class="ghost sm" data-cancel="${j.id}">${t('jobs.cancel')}</button>`:''}${(j.status==='update_ready'||j.status==='done')&&j.game_dir&&view.kind!=='game'?`<button class="sm" data-opengame="${esc(j.game_dir)}">${t('jobs.open_game')}</button>`:''}</span></div>`
+   +(act?`<div class="bar"><i style="width:${pct}%"></i></div>`:'')+`<div class="st ${cls}">${esc(st)}${j.error?' — '+esc(j.error):''}</div>`+(j.note?`<div class="hint">${esc(j.note)}</div>`:'')
    +(j.status==='needs_password'?`<div class="row wrap" style="margin-top:8px"><input type="password" placeholder="${t('jobs.archive_password')}" style="flex:1;min-width:140px;padding:8px 12px;font-size:.95em"><label class="small muted" style="display:flex;align-items:center;gap:6px"><input type="checkbox" checked>${t('jobs.remember')}</label><button class="sm" data-pwgo="${j.id}">${t('jobs.unpack')}</button></div>`:'')
    +(j.game_dir?`<div class="path">→ ${esc(j.game_dir)}</div>`:j.status==='done'&&j.file?`<div class="path">→ ${esc(j.file)}</div>`:'')+'</div>';}
 function renderGame(s){const g=(s.games||[]).find(x=>x.path===view.path);
  if(!g){$('#gpHead').innerHTML=`<div class="empty">${t('game.not_found')}</div>`;$('#gpExes').innerHTML='';$('#gpCoversCard').hidden=$('#gpSavesCard').hidden=$('#gpFilesCard').hidden=$('#gpLayoutsCard').hidden=$('#gpUpdCard').hidden=true;$('#gpActs').innerHTML='';$('#gpInfo').innerHTML='';return;}
  if(extrasFor!==g.path){extrasFor=g.path;loadGameExtras(g);}
  renderUpdJobs(s,g);
- const sig=JSON.stringify([g,[...busy],s.compat_tools,gameInfo]);if(sig===sigGame||focusWithin('#gamePage')||Date.now()<holdGames)return;sigGame=sig;
+ const sig=JSON.stringify([g,[...busy],s.compat_tools,gameInfo,(s.disks||[]).map(d=>d.id)]);if(sig===sigGame||focusWithin('#gamePage')||Date.now()<holdGames)return;sigGame=sig;
  const ch=chosenExe(g);const inSteam=g.exes.some(x=>x.in_steam);
  $('#gpHead').innerHTML=`<div class="top"><div style="min-width:0"><div class="gtitle">${esc(g.title||g.name)}${inSteam?`<button class="ghost sm" data-rename="${esc(ch.exe)}" data-game="${esc(g.path)}" data-name="${esc(ch.clean_name||ch.name)}" title="${t('game.rename')}">✎</button>`:''}</div><div class="path">${esc(g.path)}</div></div><span class="acts"><span class="pill k">${esc(g.disk)}</span>${inSteam?`<span class="pill">${t('game.in_steam')}</span>`:`<span class="pill k">${t('game.not_added')}</span>`}${g.imported?`<span class="pill acc" title="${t('game.own_title')}">${t('game.own')}</span>`:''}${g.hidden?`<span class="pill warn">${t('game.hidden')}</span>`:''}</span></div>`;
  $('#gpExes').innerHTML=g.exes.map(x=>exeRow(g,x)).join('')||`<div class="empty">${t('game.no_exes')}</div>`;
  $('#gpCoversCard').hidden=!inSteam;$('#gpSavesCard').hidden=!inSteam;$('#gpLayoutsCard').hidden=!inSteam;$('#gpFilesCard').hidden=$('#gpUpdCard').hidden=!g.exes.length;
  $('#gpActs').innerHTML=(g.hidden?`<button class="ghost sm" data-hide="${esc(g.path)}" data-hidden="0">${t('game.unhide')}</button>`:`<button class="ghost sm" data-hide="${esc(g.path)}" data-hidden="1">${t('game.hide')}</button>`)+(g.imported?`<button class="ghost sm" data-unimport="${esc(g.path)}" data-name="${esc(g.title||g.name)}">${t('unimport.button')}</button>`:'')
+  +(!g.imported&&(s.disks||[]).length>1?`<button class="ghost sm" data-move="${esc(g.path)}">${t('move.button')}</button>`:'')
   +`<button class="danger sm" data-del="${esc(g.path)}" data-name="${esc(g.title||g.name)}">${t('game.delete')}</button>`
   +(g.imported?`<span class="hint" style="flex-basis:100%">${t('game.own_hint')}</span>`:'');
  const info=[t('info.folder_html',{name:esc(g.name)}),t('info.disk',{disk:esc(g.disk)})];
@@ -173,6 +176,13 @@ const LAB={portrait:[t('slot.portrait'),t('slot.portrait_size'),'2/3'],landscape
 function loadGameExtras(g){gameInfo=null;const ch=chosenExe(g);if(g.exes.length){setupFiles(g);setupUpdate(g);}
  fetch('/api/game/info?path='+encodeURIComponent(g.path)).then(r=>r.json()).then(j=>{if(!j.error){gameInfo={path:g.path,...j};sigGame='';render(lastState);}}).catch(()=>{});
  if(ch&&ch.in_steam){loadCovers(g,ch);loadSaves(g,ch);loadLayoutSources(g,ch);}else{$('#gpCovers').innerHTML='';$('#gpSaves').innerHTML='';$('#gpLayouts').innerHTML='';}}
+// ---- moving a game to another disk: same Steam shortcut, prefix and saves; the copy runs as a task
+async function moveFlow(path){const s=lastState||{};const g=(s.games||[]).find(x=>x.path===path);if(!g)return;
+ const here=(s.disks||[]).find(d=>path.startsWith(d.root.replace(/\/$/,'')+'/'));const others=(s.disks||[]).filter(d=>d!==here);if(!others.length)return;
+ const size=gameInfo&&gameInfo.path===path?gameInfo.size:null;
+ const r=await ask({title:t('move.title',{name:g.title||g.name}),text:t('move.text',{from:here?here.label:g.disk})+(size!=null?' '+t('move.size',{size:fmt(size)}):''),
+  fields:[{label:t('move.to'),type:'select',value:others[0].id,options:others.map(d=>({value:d.id,label:`${d.label} · ${t('disk.free',{size:fmt(d.free)})}`}))}],ok:t('move.ok')});if(!r)return;
+ const j=await api('/api/game/move',{path,disk:r[0]});if(j.id){toast(t('move.started',{name:g.title||g.name}),'ok');closeGame();}}
 // ---- a new version of the game: by link or from the device, unpacked aside; shown, then applied or dropped.
 // The game keeps its folder and the shortcut its app id, so Proton prefix, saves and settings stay.
 let updJobSig='',updReady=new Set();
@@ -397,7 +407,8 @@ function fillSettings(){const s=lastState;if(!s)return;const st=s.settings||{},c
  $('#sProxyView').textContent=st.proxy_masked||t('proxy.not_set');$('#sProxyDl').checked=!!st.proxy_downloads;$('#sMega').checked=!!st.mega_verify;
  $('#sInfo').innerHTML=`DeckDrop v${esc(s.version)} · ${s.ffmpeg?t('ffmpeg.found'):t('ffmpeg.missing')}<br>${(s.urls||[]).map(esc).join(' · ')}<br>`+(s.disks||[]).map(d=>`${esc(d.label)}: ${t('disk.free_of',{free:fmt(d.free),total:fmt(d.total)})} · <code>${esc(d.root)}</code>`).join('<br>')+(s.pending?'<br>'+t('info.pending_n',{n:s.pending}):'');fillLang();}
 document.querySelectorAll('#pgSettings [data-set]').forEach(el=>el.addEventListener('change',async()=>{const k=el.dataset.set;let v=el.type==='checkbox'?el.checked:el.value;if(el.dataset.invert)v=!v;
- if(k==='archive_passwords')v=v.split(',').map(x=>x.trim()).filter(Boolean);const j=await api('/api/settings',{[k]:v});if(j.ok){toast(t('toast.saved'),'ok');lastState.settings=j.settings;lastState.cdp=j.cdp;fillSettings();}}));
+ if(k==='archive_passwords')v=v.split(',').map(x=>x.trim()).filter(Boolean);
+ const j=await api('/api/settings',{[k]:v});if(j.ok){toast(t('toast.saved'),'ok');lastState.settings=j.settings;lastState.cdp=j.cdp;fillSettings();}}));
 $('#sProxyEdit').onclick=async()=>{const p=await ask({title:t('proxy.title'),text:t('proxy.pin_text'),fields:[{label:'PIN',type:'password',numeric:true}],ok:t('proxy.show')});if(!p)return;
  const rv=await api('/api/settings/reveal',{pin:p[0]});if(!rv.ok)return;
  const r=await ask({title:t('set.net.proxy'),text:t('proxy.edit_text'),fields:[{label:t('proxy.address'),value:rv.proxy||'',placeholder:'socks5://192.168.1.10:10808'}],ok:t('btn.save')});if(!r)return;

@@ -68,6 +68,9 @@ def is_linux_exe(path):
     return str(path).lower().endswith(LINUX_EXTS)
 
 
+LAUNCH_EXTS = (".exe",) + LINUX_EXTS
+
+
 def game_exe_path(game_dir, exe):
     p = (Path(game_dir) / exe).resolve()
     if not inside_any(p) or not p.is_file():
@@ -79,11 +82,12 @@ def norm_title(s):
     return re.sub("[^a-z0-9\u0430-\u044f\u0451]+", "", s.lower())   # keeps Cyrillic titles
 
 
-EXE_PATTERNS = ("*.exe", "*/*.exe", "*.sh", "*/*.sh", "*.x86_64", "*/*.x86_64")
+DEEP_LEVELS = 4            # Unreal: <game>/<Name>/Binaries/Win64/<Name>-Win64-Shipping.exe
 # The page asks for the game list every second, and globbing a game means listing every folder
 # right under it (a Unity game's _Data alone holds thousands of files). The patterns only look at
-# the game folder and its direct subfolders, and a folder's mtime changes whenever an entry is
-# added, removed or renamed in it, so those mtimes tell exactly when a game must be looked at again.
+# the game folder and its direct subfolders (deeper only when nothing is found there), and a
+# folder's mtime changes whenever an entry is added, removed or renamed in it, so those mtimes
+# tell exactly when a game must be looked at again.
 _EXES = {}                  # game dir -> (fingerprint, exes)
 _EXES_LOCK = threading.Lock()
 SETTLE = 3.0                # a folder changed this recently is not cached: coarse clocks (FAT: 2 s)
@@ -105,13 +109,35 @@ def _fingerprint(d):
     return tuple(stamps[:1] + sorted(stamps[1:]))
 
 
+def _launchables(folder):
+    """Launchable files right in folder; by extension in any letter case (old games ship GAME.EXE)."""
+    try:
+        with os.scandir(folder) as entries:
+            return [e.path for e in entries if e.name.lower().endswith(LAUNCH_EXTS)
+                    and not SKIP_EXE.search(e.name) and e.is_file()]
+    except OSError:
+        return []
+
+
+def _subdirs(folder):
+    try:
+        with os.scandir(folder) as entries:
+            return [e.path for e in entries if e.is_dir() and not e.name.startswith(".")]
+    except OSError:
+        return []
+
+
 def _glob_exes(d):
-    exes = []
-    for pattern in EXE_PATTERNS:
-        for p in d.glob(pattern):
-            if not SKIP_EXE.search(p.name):
-                exes.append(p.relative_to(d).as_posix())
-    return sorted(set(exes))[:25]
+    level, exes = [str(d)], []
+    for depth in range(DEEP_LEVELS + 1):
+        for folder in level:
+            exes += _launchables(folder)
+        if exes and depth >= 1:
+            break
+        level = [s for f in level for s in _subdirs(f)][:400]
+        if not level:
+            break
+    return sorted({Path(p).relative_to(d).as_posix() for p in exes})[:25]
 
 
 def find_exes(d):
