@@ -32,6 +32,10 @@ same Wi-Fi, and from the couch you can:
   artwork**: from VNDB for visual novels, or drawn from the exe icon;
 - **drop a patch** straight into the game folder, or unpack a patch archive over the game after
   seeing exactly what it will replace;
+- **update a game** from a link or a file, seeing first what changes, keeping saves and
+  settings, with a rollback;
+- **move a game** between the internal disk and the microSD without losing its Steam shortcut,
+  Proton prefix or saves;
 - **back up saves** to a zip and restore them;
 - **share controller layouts between games**: save a game's layout and apply it to any other,
   or give every new game your layout;
