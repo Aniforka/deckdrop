@@ -94,6 +94,7 @@ That's it. DeckDrop starts by itself every time the Deck boots and keeps working
   - [Adding a game you already have](#adding-a-game-you-already-have)
   - [Game page](#game-page)
   - [Updating a game](#updating-a-game)
+  - [Moving a game to another disk](#moving-a-game-to-another-disk)
   - [Game files and patches](#game-files-and-patches)
 - [Artwork](#artwork)
 - [Saves](#saves)
@@ -384,6 +385,20 @@ level (`Game-1.3-pc/…`) lands right. While the game is running, the update wai
 Every file the update replaced or cleared is moved aside, not deleted, so **the last update can
 be rolled back** with one button; saves made since then stay. "Delete the old files" frees that
 space. The copies live in `.deckdrop-updates/` next to the game folder.
+
+### Moving a game to another disk
+
+"Move to another disk" on the game page moves it between the internal disk and the microSD,
+either way. The game folder is copied to `<disk>/Games`, the same Steam shortcut is pointed at
+the copy, and only then is the old folder deleted. The shortcut keeps its app id, so the name,
+Proton, artwork, controller layout and the **Proton prefix with saves and settings** stay (the
+prefix lives in Steam's own folder and does not move). The last update's backup moves along,
+so it can still be rolled back.
+
+The copy runs as a task with progress and can be cancelled while it copies; a cancelled or
+failed move leaves the game where it was. A game that is in Steam needs Steam control on, the
+game must not be running, and there must be room for it on the other disk. Games added from
+their own folder are not moved.
 
 ### Game files and patches
 

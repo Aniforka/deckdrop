@@ -77,10 +77,11 @@ def start_download(url, disk=None, update=None, root=None):
 
 
 def cancel_job(job_id):
-    """Stop a download. One still waiting in the queue stops on the spot."""
+    """Stop a download, or a move while it is still copying. One still waiting in the queue stops on the spot."""
     with LOCK:
         job = JOBS.get(job_id)
-    if not job or job.kind != "download" or job.status not in CANCELLABLE:
+    if not job or not (job.kind == "download" and job.status in CANCELLABLE
+                       or job.kind == "move" and job.status == "moving"):
         return False
     job.cancel = True
     if job.status == "queued":

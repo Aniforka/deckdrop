@@ -14,7 +14,7 @@ class Job:
     def __init__(self, kind, label, root=None):
         Job._seq += 1
         self.id = Job._seq
-        self.kind = kind            # download | upload | extract
+        self.kind = kind            # download | upload | extract | move
         self.label = label
         self.status = "queued"      # queued resolving downloading uploading extracting needs_password done error
         #                             update_ready (a new version unpacked aside, waiting on the game page)
@@ -36,7 +36,7 @@ class Job:
         return {
             "id": self.id, "kind": self.kind, "label": self.label, "status": self.status,
             "done": self.done, "total": self.total,
-            "speed": int(self.done / elapsed) if self.status in ("downloading", "uploading") else 0,
+            "speed": int(self.done / elapsed) if self.status in ("downloading", "uploading", "moving") else 0,
             "file": self.file, "game_dir": self.game_dir, "error": self.error,
             "disk": disk_label_for(self.root),
             "update": (self.update or {}).get("title"),
@@ -47,7 +47,7 @@ class Job:
 
 JOBS = {}
 LOCK = threading.Lock()
-ACTIVE = ("queued", "resolving", "downloading", "uploading", "waiting_parts", "extracting")
+ACTIVE = ("queued", "resolving", "downloading", "uploading", "waiting_parts", "extracting", "moving", "switching")
 CANCELLABLE = ("queued", "resolving", "downloading")
 
 

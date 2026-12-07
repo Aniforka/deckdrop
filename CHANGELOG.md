@@ -6,9 +6,15 @@ takes its description from its section, so a version cannot be released without 
 У каждой версии здесь свой раздел, на английском и на русском. Описание релиза на GitHub
 берётся из этого раздела, поэтому без него версия не выйдет.
 
-## 0.6.1 — 2026-12-07
+## 0.7.0 — 2026-12-07
 
 ### English
+
+**Added**
+- **Move a game to another disk**, internal ↔ microSD, from its page. The folder is copied, the
+  same Steam shortcut is pointed at the copy, then the old folder is deleted: name, Proton,
+  artwork, controller layout and the Proton prefix with saves and settings stay. The copy is a
+  task with progress and can be cancelled; a cancelled or failed move leaves the game as it was.
 
 **Fixed**
 - **A game in one file never showed up in the list.** A downloaded `.exe` (or a Linux binary,
@@ -31,6 +37,12 @@ takes its description from its section, so a version cannot be released without 
   showed nothing when the Deck refused it.
 
 ### Русский
+
+**Добавлено**
+- **Перенос игры на другой диск**, внутренний ↔ microSD, со страницы игры. Папка копируется,
+  тот же ярлык Steam переключается на копию, потом старая папка удаляется: название, Proton,
+  обложки, раскладка и префикс Proton с сейвами и настройками сохраняются. Копирование идёт
+  заданием с прогрессом и отменой; отменённый или неудавшийся перенос оставляет игру как была.
 
 **Исправлено**
 - **Игра одним файлом не появлялась в списке.** Скачанный `.exe` (а также Linux-файл

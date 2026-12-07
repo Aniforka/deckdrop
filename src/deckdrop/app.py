@@ -7,6 +7,7 @@ from http.server import ThreadingHTTPServer
 from . import __version__
 from .config import FFMPEG, GAMES_DIR, PORT, STEAM_ROOT, log
 from .diagnostics import PENDING_THREAD
+from .gamemove import sweep_moves
 from .gameupdate import sweep_stages
 from .service import install, uninstall
 from .state import STATE, ensure_pin, load_state
@@ -33,6 +34,7 @@ def main():
         log(f"layout templates: {e}")
     try:
         sweep_stages()            # new versions unpacked before a restart and never applied
+        sweep_moves()             # copies a move left half done
     except Exception as e:  # noqa: BLE001
         log(f"update stages: {e}")
     threading.Thread(target=pending_loop, name=PENDING_THREAD, daemon=True).start()
